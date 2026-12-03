@@ -14,6 +14,16 @@ app.use(cookieParser());
 const isProd = process.env.NODE_ENV === "production";
 const cookieName = "rintaro_session";
 
+interface DeviceRow { deviceHash: string }
+interface AdminLicenseRow {
+  id: string;
+  keyPrefix: string;
+  status: string;
+  expiresAt: Date;
+  maxDevices: number;
+  user: { email: string };
+}
+
 async function auth(req: express.Request, res: express.Response, next: express.NextFunction) {
   const token = req.cookies?.[cookieName];
   if (!token) return res.status(401).json({ error: "Authentication required" });
@@ -97,7 +107,7 @@ app.post("/api/license/activate", auth, async (req, res) => {
   if (!license || license.userId !== (req as any).user.id || license.status !== "ACTIVE" || license.expiresAt <= new Date())
     return res.status(403).json({ valid: false, error: "License invalid, expired, or unavailable" });
   const deviceHash = hash(parsed.data.deviceId);
-  const existing = license.devices.some(d => d.deviceHash === deviceHash);
+  const existing = license.devices.some((d: DeviceRow) => d.deviceHash === deviceHash);
   if (!existing && license.devices.length >= license.maxDevices) return res.status(403).json({ valid: false, error: "Device limit reached" });
   if (!existing) await prisma.licenseDevice.create({ data: { licenseId: license.id, deviceHash } });
   res.json({ valid: true, expiresAt: license.expiresAt });
@@ -108,13 +118,13 @@ app.post("/api/license/validate", auth, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid input" });
   const license = await prisma.license.findUnique({ where: { keyHash: hash(parsed.data.key) }, include: { devices: true } });
   const valid = !!license && license.userId === (req as any).user.id && license.status === "ACTIVE" &&
-    license.expiresAt > new Date() && license.devices.some(d => d.deviceHash === hash(parsed.data.deviceId));
+    license.expiresAt > new Date() && license.devices.some((d: DeviceRow) => d.deviceHash === hash(parsed.data.deviceId));
   res.json({ valid, expiresAt: valid ? license!.expiresAt : null });
 });
 
 app.get("/api/admin/licenses", auth, admin, async (_req, res) => {
   const licenses = await prisma.license.findMany({ include: { user: { select: { email: true } } }, orderBy: { createdAt: "desc" } });
-  res.json(licenses.map(l => ({ id: l.id, keyPrefix: l.keyPrefix, email: l.user.email, status: l.status, expiresAt: l.expiresAt, maxDevices: l.maxDevices })));
+  res.json(licenses.map((l: AdminLicenseRow) => ({ id: l.id, keyPrefix: l.keyPrefix, email: l.user.email, status: l.status, expiresAt: l.expiresAt, maxDevices: l.maxDevices })));
 });
 
 const port = Number(process.env.PORT || 10000);
