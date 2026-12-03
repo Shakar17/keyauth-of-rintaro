@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum LicenseStatus {
+  ACTIVE
+  SUSPENDED
+  REVOKED
+  EXPIRED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  role         Role      @default(USER)
+  createdAt    DateTime  @default(now())
+  licenses     License[]
+  sessions     Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model License {
+  id         String        @id @default(cuid())
+  keyHash    String        @unique
+  keyPrefix  String
+  userId     String
+  status     LicenseStatus @default(ACTIVE)
+  expiresAt  DateTime
+  maxDevices Int           @default(1)
+  createdAt  DateTime      @default(now())
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  devices    LicenseDevice[]
+  @@index([userId])
+}
+
+model LicenseDevice {
+  id         String   @id @default(cuid())
+  licenseId  String
+  deviceHash String
+  createdAt  DateTime @default(now())
+  license    License  @relation(fields: [licenseId], references: [id], onDelete: Cascade)
+  @@unique([licenseId, deviceHash])
+}
